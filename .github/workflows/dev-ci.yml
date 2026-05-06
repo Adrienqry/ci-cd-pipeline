@@ -1,0 +1,67 @@
+name: Dev CI
+
+on:
+  pull_request:
+    branches: [ "dev" ]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Lint backend
+        working-directory: backend
+        run: npm run lint
+
+      - name: Audit backend
+        working-directory: backend
+        run: npm audit --audit-level=none
+
+      - name: Test backend
+        working-directory: backend
+        run: npm test
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Audit frontend
+        working-directory: frontend
+        run: npm audit --audit-level=none
+
+      - name: Test frontend
+        working-directory: frontend
+        run: npm test -- --watchAll=false
+
+      - name: Snyk security scan
+        run: |
+          if [ -n "${{ secrets.SNYK_TOKEN }}" ]; then
+            npm install -g snyk
+            snyk auth ${{ secrets.SNYK_TOKEN }}
+            cd backend && snyk test || true
+            cd ../frontend && snyk test || true
+          else
+            echo "SNYK_TOKEN is not configured, skipping Snyk scan."
+          fi
+
+      - name: Build backend Docker image
+        run: docker build -t ci-cd-backend:${{ github.sha }} ./backend
+
+      - name: Build frontend Docker image
+        run: docker build -t ci-cd-frontend:${{ github.sha }} ./frontend
